@@ -39,9 +39,11 @@ import {
   dbUpdateRequestStatus, 
   dbCancelRequest, 
   isSupabaseConfigured,
+  supabase,
+  signInWithGoogle,
+  signOut,
   RideRequest
 } from './lib/supabase';
-
 
 // Shared User interface
 export interface UserProfile {
@@ -54,47 +56,6 @@ export interface UserProfile {
   isVerified?: boolean;
   isAdmin?: boolean;
 }
-
-// Initial Mock Registered Users (Simulating Database)
-const INITIAL_USERS: UserProfile[] = [
-  {
-    fullName: "System Admin",
-    email: "admin@vitstudent.ac.in",
-    phone: "+91 98765 43210",
-    age: "25",
-    gender: "Male",
-    password: "admin123",
-    isVerified: true,
-    isAdmin: true
-  },
-  {
-    fullName: "Alex Johnson",
-    email: "alex.johnson@vitstudent.ac.in",
-    phone: "+1 (555) 382-9102",
-    age: "21",
-    gender: "Male",
-    password: "password123",
-    isVerified: true
-  },
-  {
-    fullName: "Sarah Chen",
-    email: "sarah.chen@vitstudent.ac.in",
-    phone: "+1 (555) 293-8475",
-    age: "20",
-    gender: "Female",
-    password: "password123",
-    isVerified: true
-  },
-  {
-    fullName: "s98646478s",
-    email: "s98646478s@vitstudent.ac.in",
-    phone: "+91 94432 10987",
-    age: "22",
-    gender: "Male",
-    password: "password123",
-    isVerified: true
-  }
-];
 
 export interface Trip {
   id: string;
@@ -112,54 +73,6 @@ export interface Trip {
   gender: string;
   hostEmail?: string;
 }
-
-const INITIAL_TRIPS: Trip[] = [
-  {
-    id: "trip-1",
-    hostName: "Alex Johnson",
-    fromLocation: "VIT Main Gate (SJT Hub)",
-    toLocation: "Katpadi Railway Station",
-    date: "2026-06-25",
-    time: "08:30 AM",
-    vehicle: "Volkswagen Virtus Sport",
-    seatsTotal: 4,
-    seatsTaken: 1,
-    price: "₹120",
-    phone: "+1 (555) 382-9102",
-    age: "21",
-    gender: "Male"
-  },
-  {
-    id: "trip-2",
-    hostName: "Sarah Chen",
-    fromLocation: "VIT Men's Hostel Block-L",
-    toLocation: "Chennai International Airport",
-    date: "2026-06-25",
-    time: "05:15 PM",
-    vehicle: "Ather Electric SmartScooter",
-    seatsTotal: 3,
-    seatsTaken: 2,
-    price: "₹180",
-    phone: "+1 (555) 293-8475",
-    age: "20",
-    gender: "Female"
-  },
-  {
-    id: "trip-3",
-    hostName: "Prof. David Miller",
-    fromLocation: "SJT Academic Building",
-    toLocation: "Vellore New Bus Stand",
-    date: "2026-06-26",
-    time: "04:00 PM",
-    vehicle: "Hyundai Creta SX (Luxury)",
-    seatsTotal: 4,
-    seatsTaken: 0,
-    price: "₹150",
-    phone: "+1 (555) 910-3849",
-    age: "38",
-    gender: "Male"
-  }
-];
 
 const BackgroundDecor = () => {
   return (
@@ -186,7 +99,6 @@ const BackgroundDecor = () => {
   );
 };
 
-
 interface NavbarProps {
   isLoggedIn: boolean;
   userSelf: UserProfile | null;
@@ -194,6 +106,7 @@ interface NavbarProps {
   onTriggerAuth: (mode: 'login' | 'register', source?: 'login' | 'register' | 'get-started') => void;
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  isSupabaseConnected: boolean;
 }
 
 const Navbar = ({
@@ -202,7 +115,8 @@ const Navbar = ({
   onLogout,
   onTriggerAuth,
   activeTab,
-  setActiveTab
+  setActiveTab,
+  isSupabaseConnected
 }: NavbarProps) => {
   const [isScrolled, setIsScrolled] = useState(false);
 
@@ -215,14 +129,25 @@ const Navbar = ({
   return (
     <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? 'glass-nav py-3' : 'bg-transparent py-5'}`}>
       <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-        <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('home')}>
-          <motion.div 
-            whileHover={{ rotate: 10, scale: 1.1 }}
-            className="w-8 h-8 md:w-10 md:h-10 bg-accent-blue rounded-lg md:rounded-xl flex items-center justify-center glow-blue"
-          >
-            <Car className="text-bg w-5 h-5 md:w-6 md:h-6" />
-          </motion.div>
-          <span className="text-xl md:text-2xl font-bold tracking-tighter text-text-primary">CARVYN</span>
+        
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('home')}>
+            <motion.div 
+              whileHover={{ rotate: 10, scale: 1.1 }}
+              className="w-8 h-8 md:w-10 md:h-10 bg-accent-blue rounded-lg md:rounded-xl flex items-center justify-center glow-blue"
+            >
+              <Car className="text-bg w-5 h-5 md:w-6 md:h-6" />
+            </motion.div>
+            <span className="text-xl md:text-2xl font-bold tracking-tighter text-text-primary">CARVYN</span>
+          </div>
+
+          {/* Database Connection Status Badge */}
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10" title="Database Connection Status">
+            <span className={`w-2 h-2 rounded-full transition-colors duration-300 ${isSupabaseConnected ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)] animate-pulse'}`} />
+            <span className="text-[10px] font-bold text-text-secondary uppercase tracking-wider">
+              {isSupabaseConnected ? 'DB Live' : 'DB Offline'}
+            </span>
+          </div>
         </div>
 
         {/* Desktop Nav */}
@@ -295,7 +220,7 @@ const Navbar = ({
           )}
         </div>
 
-        {/* Mobile Profile Icon / Action (Top Right) */}
+        {/* Mobile Profile Icon */}
         {isLoggedIn ? (
           <button 
             onClick={() => setActiveTab('profile')}
@@ -380,10 +305,11 @@ interface HomeAuthProps {
   setIsOpen: (val: boolean) => void;
   authMode: 'login' | 'register';
   setAuthMode: (val: 'login' | 'register') => void;
-  registeredUsers: UserProfile[];
-  onRegisterUser: (user: UserProfile) => void;
-  onLoginSuccess: (user: UserProfile) => void;
+  onCheckUser: (email: string) => Promise<UserProfile | null>;
+  onRegisterUser: (user: UserProfile) => Promise<void>;
+  onLoginSuccess: (user: UserProfile) => Promise<void>;
   triggerSource: 'login' | 'register' | 'get-started';
+  pendingGoogleUser?: { email: string, name: string } | null;
 }
 
 const HomeAuth = ({
@@ -391,37 +317,44 @@ const HomeAuth = ({
   setIsOpen,
   authMode,
   setAuthMode,
-  registeredUsers,
+  onCheckUser,
   onRegisterUser,
   onLoginSuccess,
-  triggerSource
+  triggerSource,
+  pendingGoogleUser
 }: HomeAuthProps) => {
   const [errorMessage, setErrorMessage] = useState('');
-
-  // Google Auth states
   const [isGoogleOpen, setIsGoogleOpen] = useState(false);
   const [googleStep, setGoogleStep] = useState<'select' | 'details' | 'verifying' | 'connected' | 'custom_email'>('select');
   const [selectedAccount, setSelectedAccount] = useState('');
   const [googleName, setGoogleName] = useState('');
-  
-  // Custom email typing states
   const [customEmail, setCustomEmail] = useState('');
   const [customEmailError, setCustomEmailError] = useState('');
-
-  // States to capture missing Google registration details
   const [gPhone, setGPhone] = useState('');
   const [gAge, setGAge] = useState('');
   const [gGender, setGGender] = useState('Male');
 
-  const startGoogleAuth = () => {
-    setGoogleStep('select');
-    setCustomEmail('');
-    setCustomEmailError('');
-    setIsGoogleOpen(true);
+  // --- NEW: Watch for pending user returning from Google OAuth ---
+  useEffect(() => {
+    if (pendingGoogleUser) {
+      setGoogleName(pendingGoogleUser.name);
+      setSelectedAccount(pendingGoogleUser.email);
+      setGoogleStep('details');
+      setIsGoogleOpen(true);
+    }
+  }, [pendingGoogleUser]);
+
+  const startGoogleAuth = async () => {
+    try {
+      // This immediately redirects the user to Google's official login
+      await signInWithGoogle();
+    } catch (error) {
+      console.error("Failed to start Google Auth", error);
+      setCustomEmailError("Authentication service unavailable.");
+    }
   };
 
   const handleSelectGoogleAccount = (acc: string) => {
-    // Validate domain
     if (!acc.toLowerCase().endsWith('@vitstudent.ac.in')) {
       setCustomEmailError('use official email id to login');
       return;
@@ -430,54 +363,45 @@ const HomeAuth = ({
     setSelectedAccount(acc);
     setCustomEmailError('');
     
-    // Auto populate guess names
     let detectedName = 'Peer Member';
-    if (acc.includes('s98646478s')) {
-      detectedName = 's98646478s';
-    } else if (acc.includes('alex.johnson')) {
-      detectedName = 'Alex Johnson';
-    } else if (acc.includes('sarah.chen')) {
-      detectedName = 'Sarah Chen';
-    } else {
-      detectedName = acc.split('@')[0];
-    }
+    if (acc.includes('s98646478s')) detectedName = 's98646478s';
+    else if (acc.includes('alex.johnson')) detectedName = 'Alex Johnson';
+    else if (acc.includes('sarah.chen')) detectedName = 'Sarah Chen';
+    else detectedName = acc.split('@')[0];
 
     setGoogleName(detectedName);
     setGoogleStep('verifying');
 
-    setTimeout(() => {
-      // Check if user already exists
-      const alreadyRegistered = registeredUsers.find(u => u.email.toLowerCase() === acc.toLowerCase());
-      if (alreadyRegistered) {
-        // User already has an account, can directly connect & login
+    setTimeout(async () => {
+      const existingUser = await onCheckUser(acc);
+      
+      if (existingUser) {
         setGoogleStep('connected');
         setTimeout(() => {
           setIsGoogleOpen(false);
           setIsOpen(false);
-          onLoginSuccess(alreadyRegistered);
+          onLoginSuccess(existingUser);
         }, 1500);
       } else {
-        // First-time signup with Google: needs to supply phone, age, gender!
         setGoogleStep('details');
       }
     }, 1500);
   };
 
-  const handleGoogleDetailsSubmit = (e: React.FormEvent) => {
+  const handleGoogleDetailsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Register Google account with parameters
     const newUser: UserProfile = {
       fullName: googleName,
       email: selectedAccount,
       phone: gPhone,
       age: gAge,
       gender: gGender,
-      password: 'GoogleLinkedPassword', // Google-linked accounts bypass traditional password checks
+      password: 'GoogleLinkedPassword',
       isVerified: true
     };
 
-    onRegisterUser(newUser);
+    await onRegisterUser(newUser);
     setGoogleStep('connected');
 
     setTimeout(() => {
@@ -498,7 +422,6 @@ const HomeAuth = ({
 
   return (
     <>
-      {/* Floating Interactive Auth Modal */}
       <AnimatePresence>
         {isOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -540,82 +463,26 @@ const HomeAuth = ({
                 <p>• Zero manual credentials are stored for maximal security.</p>
               </div>
 
-              {triggerSource === 'login' && (
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={startGoogleAuth}
-                  type="button"
-                  className="w-full py-3.5 bg-[#BEF264] text-bg font-extrabold text-sm rounded-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-lg shadow-[#BEF264]/10 hover:shadow-[#BEF264]/20"
-                >
-                  <svg viewBox="0 0 24 24" className="w-5 h-5 fill-bg" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                    <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                    <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                  </svg>
-                  Login with google
-                </motion.button>
-              )}
-
-              {triggerSource === 'register' && (
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={startGoogleAuth}
-                  type="button"
-                  className="w-full py-3.5 bg-[#BEF264] text-bg font-extrabold text-sm rounded-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-lg shadow-[#BEF264]/10 hover:shadow-[#BEF264]/20"
-                >
-                  <svg viewBox="0 0 24 24" className="w-5 h-5 fill-bg" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                    <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                    <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                  </svg>
-                  Sign in with google
-                </motion.button>
-              )}
-
-              {triggerSource === 'get-started' && (
-                <div className="space-y-3 w-full">
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={startGoogleAuth}
-                    type="button"
-                    className="w-full py-3.5 bg-[#BEF264] text-bg font-extrabold text-sm rounded-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-lg shadow-[#BEF264]/10 hover:shadow-[#BEF264]/20"
-                  >
-                    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-bg" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                    </svg>
-                    Login with google
-                  </motion.button>
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={startGoogleAuth}
-                    type="button"
-                    className="w-full py-3.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white font-extrabold text-sm rounded-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-lg"
-                  >
-                    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                    </svg>
-                    Sign in with google
-                  </motion.button>
-                </div>
-              )}
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={startGoogleAuth}
+                type="button"
+                className="w-full py-3.5 bg-[#BEF264] text-bg font-extrabold text-sm rounded-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-lg shadow-[#BEF264]/10 hover:shadow-[#BEF264]/20"
+              >
+                <svg viewBox="0 0 24 24" className="w-5 h-5 fill-bg" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                </svg>
+                Continue with Google
+              </motion.button>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
 
-      {/* Dynamic Google accounts authentic verification screen overlay */}
       <AnimatePresence>
         {isGoogleOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -648,7 +515,6 @@ const HomeAuth = ({
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-slate-400 select-none pb-1">Choose an account</div>
                   
-                  {/* Option 1: Actual Client Environment account (with authorized domain) */}
                   <button
                     onClick={() => handleSelectGoogleAccount('s98646478s@vitstudent.ac.in')}
                     className="w-full flex items-center gap-3 p-3 text-left border border-slate-150 hover:bg-slate-50 rounded-2xl transition-all cursor-pointer"
@@ -662,7 +528,6 @@ const HomeAuth = ({
                     </div>
                   </button>
 
-                  {/* Option 2: Demo Account */}
                   <button
                     onClick={() => handleSelectGoogleAccount('alex.johnson@vitstudent.ac.in')}
                     className="w-full flex items-center gap-3 p-3 text-left border border-slate-150 hover:bg-slate-50 rounded-2xl transition-all cursor-pointer"
@@ -873,71 +738,83 @@ export default function App() {
   const [userSelf, setUserSelf] = useState<UserProfile | null>(null);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [requests, setRequests] = useState<RideRequest[]>([]);
-  const [registeredUsers, setRegisteredUsers] = useState<UserProfile[]>([]);
   const [isSupabaseConnected, setIsSupabaseConnected] = useState(isSupabaseConfigured);
   const [activeTab, setActiveTab] = useState('home');
 
-  // HomeAuth modal states
   const [authIsOpen, setAuthIsOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authTriggerSource, setAuthTriggerSource] = useState<'login' | 'register' | 'get-started'>('login');
+  const [pendingGoogleUser, setPendingGoogleUser] = useState<{email: string, name: string} | null>(null);
 
   const loadAppData = async () => {
     try {
+      console.log('📥 Fetching live data from Supabase...');
       const activeRides = await dbGetRides();
       setTrips(activeRides);
 
       const activeReqs = await dbGetRequests();
       setRequests(activeReqs);
 
-      // Re-evaluate live state
       setIsSupabaseConnected(isSupabaseConfigured);
+      console.log('✅ Supabase Data Sync Complete.');
     } catch (e) {
-      console.error('Error synchronizing database listings:', e);
+      console.error('❌ Error synchronizing database listings:', e);
+      setIsSupabaseConnected(false);
     }
   };
 
   useEffect(() => {
-    loadAppData();
-    
-    // Load local manual sandbox profiles list for standard non-oauth login credentials matching
-    const cachedUsers = localStorage.getItem('campus_carpool_profiles');
-    if (cachedUsers) {
-      try {
-        const parsed = JSON.parse(cachedUsers);
-        const hasAdmin = parsed.some((u: any) => u.email.toLowerCase() === 'admin@vitstudent.ac.in');
-        if (!hasAdmin) {
-          parsed.unshift({
-            fullName: "System Admin",
-            email: "admin@vitstudent.ac.in",
-            phone: "+91 98765 43210",
-            age: "25",
-            gender: "Male",
-            password: "admin123",
-            isVerified: true,
-            isAdmin: true
-          });
-          localStorage.setItem('campus_carpool_profiles', JSON.stringify(parsed));
-        }
-        setRegisteredUsers(parsed);
-      } catch (e) {
-        localStorage.setItem('campus_carpool_profiles', JSON.stringify(INITIAL_USERS));
-        setRegisteredUsers(INITIAL_USERS);
-      }
+    console.log('🚀 CARVYN App Starting...');
+    if (isSupabaseConfigured) {
+      console.log('📡 Supabase Keys Found: Ready to connect.');
     } else {
-      localStorage.setItem('campus_carpool_profiles', JSON.stringify(INITIAL_USERS));
-      setRegisteredUsers(INITIAL_USERS);
+      console.error('⚠️ Supabase Keys MISSING. Check your .env file!');
+    }
+
+    loadAppData();
+
+    // --- NEW: Real Google Auth Listener ---
+    if (isSupabaseConfigured && supabase) {
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (session?.user) {
+          const email = session.user.email || '';
+          const fullName = session.user.user_metadata?.full_name || email.split('@')[0];
+
+          if (!email.toLowerCase().endsWith('@vitstudent.ac.in')) {
+            await signOut();
+            alert("Security Alert: Only @vitstudent.ac.in emails are permitted.");
+            return;
+          }
+
+          const existingProfile = await handleCheckUser(email);
+          if (existingProfile) {
+            handleLoginSuccess(existingProfile);
+            setAuthIsOpen(false);
+            setPendingGoogleUser(null);
+          } else {
+            setPendingGoogleUser({ email, name: fullName });
+            setAuthMode('register');
+            setAuthIsOpen(true);
+          }
+        }
+      });
+      return () => subscription.unsubscribe();
     }
   }, []);
+
+  const handleCheckUser = async (email: string) => {
+    try {
+      return await dbGetProfileByEmail(email);
+    } catch (error) {
+      console.error("Error checking user:", error);
+      return null;
+    }
+  };
 
   const handleRegisterUser = async (newUser: UserProfile) => {
     try {
       await dbUpsertProfile(newUser);
-      setRegisteredUsers(prev => {
-        const exists = prev.some(u => u.email.toLowerCase() === newUser.email.toLowerCase());
-        if (exists) return prev;
-        return [...prev, newUser];
-      });
+      setPendingGoogleUser(null);
       await loadAppData();
     } catch (err) {
       console.error(err);
@@ -958,19 +835,17 @@ export default function App() {
     }
 
     if (user.email.toLowerCase() === 'admin@vitstudent.ac.in') {
-      activeProfile = {
-        ...activeProfile,
-        isAdmin: true
-      };
+      activeProfile = { ...activeProfile, isAdmin: true };
     }
 
     setUserSelf(activeProfile);
     setIsLoggedIn(true);
-    setActiveTab(activeProfile.isAdmin ? 'admin' : 'find'); // Redirect to appropriate dashboard
+    setActiveTab(activeProfile.isAdmin ? 'admin' : 'find'); 
     await loadAppData();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await signOut();
     setIsLoggedIn(false);
     setUserSelf(null);
     setActiveTab('home');
@@ -990,7 +865,6 @@ export default function App() {
     try {
       const saved = await dbUpsertProfile(updatedUser);
       setUserSelf(saved);
-      setRegisteredUsers(prev => prev.map(u => u.email.toLowerCase() === saved.email.toLowerCase() ? saved : u));
       await loadAppData();
     } catch (err) {
       console.error(err);
@@ -1001,7 +875,6 @@ export default function App() {
   const handleRequestJoin = async (tripId: string) => {
     if (!userSelf) return;
 
-    // Check duplicate
     const exists = requests.some(r => r.rideId === tripId && r.senderEmail.toLowerCase() === userSelf.email.toLowerCase());
     if (exists) {
       throw new Error("You have already submitted a join request for this ride!");
@@ -1089,6 +962,7 @@ export default function App() {
             setActiveTab(tab);
           }
         }}
+        isSupabaseConnected={isSupabaseConnected}
       />
 
       <main className="pt-16">
@@ -1109,10 +983,11 @@ export default function App() {
                 setIsOpen={setAuthIsOpen}
                 authMode={authMode}
                 setAuthMode={setAuthMode}
-                registeredUsers={registeredUsers}
+                onCheckUser={handleCheckUser}
                 onRegisterUser={handleRegisterUser}
                 onLoginSuccess={handleLoginSuccess}
                 triggerSource={authTriggerSource}
+                pendingGoogleUser={pendingGoogleUser}
               />
             </motion.div>
           ) : (

@@ -212,7 +212,7 @@ export async function dbUpsertProfile(profile: UserProfile): Promise<UserProfile
           email: normalizedEmail,
           full_name: cleanProfile.fullName,
           phone: cleanProfile.phone,
-          age: parseInt(cleanProfile.age) || 20,
+          age: parseInt(cleanProfile.age, 10) || 20, // Strict integer parsing
           gender: cleanProfile.gender,
           updated_at: new Date().toISOString()
         });
@@ -255,7 +255,7 @@ export async function dbGetRides(): Promise<Trip[]> {
           vehicle: item.vehicle,
           seatsTotal: item.seats_total,
           seatsTaken: item.seats_taken,
-          price: item.price,
+          price: item.price || '0',
           phone: item.phone,
           age: String(item.age),
           gender: item.gender,
@@ -275,10 +275,10 @@ export async function dbGetRides(): Promise<Trip[]> {
 export async function dbCreateRide(trip: Trip): Promise<Trip> {
   if (supabase) {
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('rides')
         .insert({
-          id: trip.id,
+          id: trip.id, // Explicitly pass the ID since the column is TEXT
           host_name: trip.hostName,
           from_location: trip.fromLocation,
           to_location: trip.toLocation,
@@ -289,11 +289,14 @@ export async function dbCreateRide(trip: Trip): Promise<Trip> {
           seats_taken: trip.seatsTaken,
           price: trip.price,
           phone: trip.phone,
-          age: parseInt(trip.age) || 20,
+          age: parseInt(trip.age, 10) || 20, // Strict integer parsing
           gender: trip.gender,
           host_email: trip.hostEmail || ''
-        });
-      if (!error) {
+        })
+        .select() 
+        .single();
+        
+      if (!error && data) {
         return trip;
       }
       console.error('Error inserting ride into Supabase:', error);
@@ -325,7 +328,7 @@ export async function dbUpdateRide(trip: Trip): Promise<Trip> {
           seats_taken: trip.seatsTaken,
           price: trip.price,
           phone: trip.phone,
-          age: parseInt(trip.age) || 20,
+          age: parseInt(trip.age, 10) || 20,
           gender: trip.gender,
           host_email: trip.hostEmail || ''
         })
@@ -412,18 +415,21 @@ export async function dbGetRequests(): Promise<RideRequest[]> {
 export async function dbCreateRequest(request: RideRequest): Promise<RideRequest> {
   if (supabase) {
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('ride_requests')
         .insert({
-          id: request.id,
+          id: request.id, // Explicitly pass the ID
           ride_id: request.rideId,
           sender_email: request.senderEmail,
           sender_name: request.senderName,
           sender_phone: request.senderPhone,
           status: request.status,
-          created_at: request.createdAt
-        });
-      if (!error) {
+          created_at: request.createdAt // Explicitly pass the creation date
+        })
+        .select() 
+        .single();
+        
+      if (!error && data) {
         return request;
       }
       console.error('Error inserting request in Supabase:', error);
@@ -449,8 +455,8 @@ export async function dbUpdateRequestStatus(
         .from('ride_requests')
         .update({ status: newStatus })
         .eq('id', requestId);
+        
       if (!error) {
-        // If approved or rejected, we adjust seats_taken on the corresponding ride in real time
         if (newStatus === 'approved') {
           const reqs = await dbGetRequests();
           const targetReq = reqs.find(r => r.id === requestId);
@@ -464,9 +470,6 @@ export async function dbUpdateRequestStatus(
                 .eq('id', targetReq.rideId);
             }
           }
-        } else if (newStatus === 'rejected') {
-          // If was previously approved, decrement. But for simple flow, we update on transition state.
-          // Let's perform complete evaluation on fallback too.
         }
         return true;
       }
@@ -484,7 +487,6 @@ export async function dbUpdateRequestStatus(
     reqs[reqIndex].status = newStatus;
     localStorage.setItem(INITIAL_REQUESTS_KEY, JSON.stringify(reqs));
 
-    // Handle seat count adjustments for local storage
     const targetRideId = reqs[reqIndex].rideId;
     const rides = JSON.parse(localStorage.getItem(INITIAL_RIDES_KEY) || '[]') as Trip[];
     const rideIndex = rides.findIndex(rd => rd.id === targetRideId);
@@ -505,7 +507,6 @@ export async function dbUpdateRequestStatus(
 export async function dbCancelRequest(requestId: string): Promise<boolean> {
   if (supabase) {
     try {
-      // Find request first to see if approved so we can decrement seats
       const reqs = await dbGetRequests();
       const targetReq = reqs.find(r => r.id === requestId);
       
@@ -550,4 +551,24 @@ export async function dbCancelRequest(requestId: string): Promise<boolean> {
     return true;
   }
   return false;
+}
+
+// --- AUTHENTICATION (NEW GOOGLE OAUTH) ---
+export async function signInWithGoogle() {
+  if (!supabase) return;
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: window.location.origin,
+      queryParams: {
+        hd: 'vitstudent.ac.in', // Force Google to only accept VIT emails
+      },
+    },
+  });
+  if (error) throw error;
+}
+
+export async function signOut() {
+  if (!supabase) return;
+  await supabase.auth.signOut();
 }
